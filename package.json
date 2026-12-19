@@ -1,5 +1,5 @@
 {
- "name":"peil","version":"0.4.0","private":true,"type":"module",
+ "name":"peil","version":"0.4.1","private":true,"type":"module",
  "scripts":{"ios-build":"tauri ios build --debug -t aarch64-sim --no-sign --ci","ios-xcode":"tauri ios dev --open","dev":"vite","desktop":"tauri dev","test":"node --test status.test.mjs","build":"vue-tsc --noEmit && vite build","package":"tauri build --bundles app","legacy":"node server.mjs"},
  "dependencies":{"vue":"^3.5.0","@tauri-apps/api":"^2.8.0","@tauri-apps/plugin-opener":"^2.5.0"},
  "devDependencies":{"@tauri-apps/cli":"^2.8.0","@vitejs/plugin-vue":"^6.0.0","vite":"^7.2.0","typescript":"^5.9.0","vue-tsc":"^3.1.0"}

@@ -85,7 +85,7 @@ async fn status(
 
 fn credential(base: &str, user: &str) -> Result<keyring::Entry, String> {
     let id = serde_json::json!([base, user]).to_string();
-    keyring::Entry::new("nl.hobby.peil", &id).map_err(|_| "Sleutelhanger niet beschikbaar".into())
+    keyring::Entry::new("net.dikkenberg.peil", &id).map_err(|_| "Sleutelhanger niet beschikbaar".into())
 }
 
 #[tauri::command]
