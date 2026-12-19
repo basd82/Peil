@@ -149,6 +149,24 @@ fn show(app: &tauri::AppHandle) {
         let _ = w.set_focus();
     }
 }
+#[tauri::command]
+async fn sound(critical: bool) -> Result<bool, String> {
+    #[cfg(target_os = "macos")]
+    {
+        let file = if critical { "Sosumi" } else { "Ping" };
+        let result = std::process::Command::new("/usr/bin/afplay")
+            .arg(format!("/System/Library/Sounds/{file}.aiff"))
+            .status()
+            .map_err(|_| "Geluid kon niet starten")?;
+        return Ok(result.success());
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = critical;
+        Ok(false)
+    }
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -158,6 +176,7 @@ fn main() {
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![
+            sound,
             check::check_all,
             status,
             indicator,

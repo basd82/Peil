@@ -3,6 +3,7 @@ import {ref,computed,watch} from 'vue'
 import {invoke,isTauri} from '@tauri-apps/api/core'
 import {openUrl} from '@tauri-apps/plugin-opener'
 import {parse} from '../status.mjs'
+import {transitions} from './alerts.mjs'
 import {severity} from './severity.mjs'
 
 type Row={activeCheck?:boolean,host:string,name:string,state:string,info:string,ack:boolean,maintenance:boolean}
@@ -50,13 +51,46 @@ async function load(s:Server,pw?:string){
  s.rows=[...parse(hosts,false),...parse(services,true)]
  s.error='';s.time=new Date().toLocaleTimeString('nl-NL')
 }
+const previous=new Map<string,Map<string,string>>()
+const warningSound=ref(localStorage.warningSound!=='false')
+const criticalSound=ref(localStorage.criticalSound!=='false')
+watch(warningSound,v=>localStorage.warningSound=String(v))
+watch(criticalSound,v=>localStorage.criticalSound=String(v))
+const audioError=ref('')
+let context:AudioContext|undefined
+async function play(critical:boolean){
+ audioError.value=''
+ try{
+  if(isTauri() && await invoke<boolean>('sound',{critical}))return
+  context??=new AudioContext()
+  await context.resume()
+  for(const [i,hz] of (critical?[880,660,880]:[587]).entries()){
+   const osc=context.createOscillator(),gain=context.createGain()
+   const t=context.currentTime+i*0.19
+   osc.frequency.value=hz
+   gain.gain.setValueAtTime(0,t)
+   gain.gain.linearRampToValueAtTime(0.14,t+0.01)
+   gain.gain.exponentialRampToValueAtTime(0.001,t+0.18)
+   osc.connect(gain).connect(context.destination)
+   osc.start(t);osc.stop(t+0.19)
+  }
+ }catch{audioError.value='Geluid afspelen mislukt. Probeer de testknop in Instellingen.'}
+}
 async function refresh(automatic=false){
  if(busy.value)return
  busy.value=true
+ const alerts=new Set<string>()
  await Promise.all(active.value.map(async s=>{
   if(automatic && /HTTP (401|403)|wachtwoord|sleutelhanger/i.test(s.error))return
-  try{await load(s)}catch(e){s.rows=[];s.error=String(e)}
+  try{
+   await load(s)
+   const result=transitions(previous.get(id(s)),s.rows)
+   previous.set(id(s),result.next)
+   for(const state of result.alerts)alerts.add(state)
+  }catch(e){s.rows=[];s.error=String(e)}
  }))
+ if(criticalSound.value&&alerts.has('CRITICAL'))void play(true)
+ else if(warningSound.value&&alerts.has('WARNING'))void play(false)
  busy.value=false;light();schedule()
 }
 function edit(s?:Server){
@@ -77,6 +111,7 @@ async function connect(){
   await load(s,pw)
   if(old?.remember&&!s.remember)await invoke('forget',{base,user:s.user})
   if(s.remember)secrets.delete(id(s));else secrets.set(id(s),pw)
+  previous.set(id(s),transitions(undefined,s.rows).next)
   if(old)Object.assign(old,s);else servers.value.push(s)
   save();scope.value='';filter.value='';query.value='';hide.value=false;modal.value?.close()
  }catch(e){error.value=String(e)}
@@ -87,6 +122,7 @@ async function disconnect(s:Server,remove:boolean){
  busy.value=true
  try{
   if(s.remember)await invoke('forget',{base:s.base,user:s.user})
+  previous.delete(id(s))
   secrets.delete(id(s));s.remember=false;s.active=false;s.rows=[];s.time='';s.error=''
   if(remove)servers.value=servers.value.filter(x=>id(s)!==id(x))
   scope.value='';save();edit();light()
@@ -127,6 +163,7 @@ if(isTauri()){light();void refresh()}
 <template>
 <header><strong>Peil</strong><button :disabled="busy" @click="settings">Instellingen</button></header>
 <main>
+<p v-if="audioError" class="warn">{{audioError}}</p>
 <div class="line"><h2>Problemen</h2><button :disabled="busy||!active.length" @click="refresh()">{{busy?'Ophalen…':'↻ Verversen'}}</button></div>
 <select v-if="active.length>1" v-model="scope" :disabled="busy" aria-label="Server"><option value="">Alle servers</option><option v-for="s in active" :key="id(s)" :value="id(s)">{{s.user}} · {{s.base}}</option></select>
 <p v-for="s in active" :key="id(s)" :class="{warn:s.error}">{{s.user}} · {{s.base}} · {{s.error||s.time||'Verbinden…'}}</p>
@@ -148,6 +185,11 @@ if(isTauri()){light();void refresh()}
 <div class="line"><label>Thema<select v-model="theme"><option value="system">Systeem</option><option value="light">Licht</option><option value="dark">Donker</option></select></label>
 <label>Verversen<select v-model="seconds"><option v-for="n in [15,30,60,120,300]" :key="n" :value="n">{{n}} seconden</option></select></label></div>
 <label><input type="checkbox" :checked="auto" @click.prevent="startup(!auto)"> Automatisch starten bij inloggen</label>
+<h3>Geluid</h3>
+<div class="line"><label><input type="checkbox" v-model="criticalSound"> Critical</label><button @click="play(true)">Test Critical</button></div>
+<div class="line"><label><input type="checkbox" v-model="warningSound"> Warning</label><button @click="play(false)">Test Warning</button></div>
+<p>Alleen bij nieuwe problemen of escalatie. Bevestigde services en onderhoud blijven stil.</p>
+<p v-if="audioError" class="warn">{{audioError}}</p>
 <h3>Servers</h3>
 <div v-for="s in servers" :key="id(s)"><p>{{s.user}} · {{s.base}} · {{s.active?'Actief':'Afgemeld'}}</p>
 <div class="line"><button :disabled="busy" @click="edit(s)">Invullen</button><button v-if="s.active" :disabled="busy" @click="disconnect(s,false)">Afmelden</button><button :disabled="busy" @click="disconnect(s,true)">Verwijderen</button></div></div>

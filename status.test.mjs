@@ -15,3 +15,16 @@ assert.equal(severity([{state:'WARNING'},{state:'DOWN'}],false),2)
 assert.equal(severity([{state:'CRITICAL'}],true),4)
 assert.equal(parse([{...svc,active_checks_enabled:true}],true)[0].activeCheck,true)
 assert.equal(parse([{...svc,active_checks_enabled:false}],true)[0].activeCheck,false)
+import {transitions} from './src/alerts.mjs'
+const warning={host:'web',name:'http',state:'WARNING'}
+const critical={...warning,state:'CRITICAL'}
+const first=transitions(undefined,[warning])
+assert.equal(first.alerts.size,0)
+assert.equal(transitions(first.next,[warning]).alerts.size,0)
+const escalated=transitions(first.next,[critical])
+assert.deepEqual([...escalated.alerts],['CRITICAL'])
+assert.equal(transitions(escalated.next,[warning]).alerts.size,0)
+const recovered=transitions(escalated.next,[])
+assert.deepEqual([...transitions(recovered.next,[warning]).alerts],['WARNING'])
+assert.equal(transitions(new Map(),[{...critical,ack:true},{...warning,maintenance:true}]).alerts.size,0)
+assert.deepEqual([...transitions(new Map(),[warning,{...critical,host:'db'}]).alerts],['WARNING','CRITICAL'])
