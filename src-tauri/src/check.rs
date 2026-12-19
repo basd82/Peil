@@ -44,7 +44,9 @@ pub async fn check_all(base: String, user: String, password: Option<String>) -> 
         .await
         .map_err(|_| "Icinga gaf geen geldige JSON-bevestiging.")?;
     if !accepted(&data) {
-        return Err("Hercontrole niet volledig bevestigd. Controleer de opdracht in Icinga.".into());
+        return Err(
+            "Hercontrole niet volledig bevestigd. Controleer de opdracht in Icinga.".into(),
+        );
     }
     Ok(())
 }

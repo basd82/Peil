@@ -11,7 +11,7 @@ Open de hele projectmap in IntelliJ IDEA. Kies **Peil Desktop** en klik op Run. 
 
 De interface staat in src/App.vue. De Rust-code in src-tauri/src/main.rs haalt statussen rechtstreeks op via HTTPS. status.mjs verwerkt beide Icinga-formaten. Kies Verbinding en meld je aan bij Icinga DB Web. Standaard bewaart Peil wachtwoorden alleen tijdens de sessie. Kies in Instellingen voor de sleutelhanger als je automatisch wilt verbinden. Serveradres en gebruikersnaam worden lokaal opgeslagen. Afmelden en verwijderen wissen het bijbehorende wachtwoord uit de sleutelhanger. Bij sluiten blijft Peil draaien. Klik op de stip in de menubalk om het venster terug te halen. Rechtsklik voor Stop Peil. Grijs met een vraagteken betekent dat gegevens ontbreken, groen geen problemen, rood Critical of Down, geel Warning en paars Unknown. Na een fout kun je handmatig verversen. Check All vereist bevestiging in de browser.
 
-## Peil 0.2 op macOS
+## Peil 0.3 op macOS
 
 Open Instellingen om meerdere servers te verbinden. Kies één Icinga DB Web-server voor Check All. Eén klik verstuurt direct de opdracht check-now voor actieve services in Warning, Critical of Unknown, inclusief verborgen, bevestigde en in onderhoud geplaatste services. Het getal op de knop is de laatste momentopname. Icinga bepaalt de selectie bij uitvoering. De menubalk toont het totale aantal problemen op alle actieve servers, ongeacht zoekopdrachten en filters. Bij een verbindingsfout telt Peil alleen de beschikbare gegevens en verschijnt een vraagteken. Na HTTP 401 of 403 wacht Peil op een handmatige poging.
 
@@ -30,3 +30,7 @@ Gebruik alleen lokaal op een vertrouwd apparaat. Voor mobiel gebruik is een eige
 Het prototype vraagt beide lijsten op terwijl de app zichtbaar is. Controleer de aantallen tegen Icinga voordat je erop vertrouwt. Exportkolommen, eventuele paginering en detailroutes zijn nog niet op de doelserver gevalideerd. Er zijn geen achtergrondmeldingen of schrijfacties.
 
 Check All opent voor Icinga DB Web het hercontroleformulier in de browser. Meld je zo nodig daar apart aan. De browsergebruiker voert de opdracht uit. Controleer de selectie voor bevestiging. Alle actieve probleemservices tellen mee, onafhankelijk van lokale filters, bevestigingen en onderhoud. De opdracht is niet live uitgevoerd.
+
+## Geluid in de desktopapp
+
+Onder Instellingen kun je Warning en Critical afzonderlijk testen en dempen. De eerste meting blijft stil. Nieuwe problemen en escalaties geven een geluid, behalve bij onderhoud of bevestigde problemen.
