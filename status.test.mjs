@@ -36,3 +36,10 @@ assert.equal(transitions(new Map(),[critical],rules,'a',100).alerts.size,1)
 assert.equal(transitions(new Map(),[critical],rules,'b',99).alerts.size,1)
 assert.equal(muted(rules,'a',{...critical,host:'other'},99),false)
 assert.equal(muted(JSON.parse(JSON.stringify({[key]:null})),'a',critical,999999),true)
+import {coffeeUrl} from './src/coffee.mjs'
+for(const invalid of ['', 'http://paypal.me/demo','https://paypal.me.example.com/demo','https://paypal.me@other.example/demo','https://www.paypal.com/signin','javascript:alert(1)']){
+ assert.equal(coffeeUrl(invalid),'')
+}
+for(const valid of ['https://paypal.me/demo','https://www.paypal.com/donate/?hosted_button_id=EXAMPLE','https://www.paypal.com/ncp/payment/EXAMPLE']){
+ assert.equal(coffeeUrl(valid),valid)
+}

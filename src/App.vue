@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {ref,computed,watch} from 'vue'
 import {invoke,isTauri} from '@tauri-apps/api/core'
+import {coffeeUrl} from './coffee.mjs'
 import {openUrl} from '@tauri-apps/plugin-opener'
 import {parse} from '../status.mjs'
 import {transitions,muted,muteKey} from './alerts.mjs'
@@ -205,6 +206,16 @@ async function checkAll(){
   window.setTimeout(()=>{cooldown.value=false},5000)
  }
 }
+const coffeeLink=coffeeUrl(import.meta.env.VITE_PAYPAL_URL)
+const coffeeError=ref(false)
+async function coffee(){
+ if(!coffeeLink)return
+ coffeeError.value=false
+ try{
+  if(isTauri())await openUrl(coffeeLink)
+  else window.open(coffeeLink,'_blank','noopener,noreferrer')
+ }catch{coffeeError.value=true}
+}
 function settings(){edit();modal.value?.showModal();if(isTauri()&&!mobile)void startup(null)}
 if(isTauri()){light();void refresh()}
 </script>
@@ -292,9 +303,23 @@ if(isTauri()){light();void refresh()}
 <p>Afmelden verwijdert het opgeslagen wachtwoord.</p>
 <p v-if="error" class="warn" role="alert">{{error}}</p>
 <button class="primary" :disabled="busy">{{busy?'Bezig…':'Verbinden'}}</button>
-</form></dialog>
+</form>
+<footer v-if="coffeeLink" class="coffee">
+<button type="button" class="primary" @click="coffee">
+<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h14v5a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6zM17 9h2a3 3 0 0 1 0 6h-2M3 22h15M6 3v2m4-3v3m4-2v2"/></svg>
+Koop een kop koffie <span>PayPal ↗</span>
+</button>
+<p>Een vrijwillig bedankje voor de maker. Je kiest zelf het bedrag op PayPal. Alle functies blijven gratis.</p>
+<p role="alert" v-if="coffeeError" class="warn">PayPal kon niet openen. <a :href="coffeeLink" target="_blank" rel="noopener noreferrer">Open de link</a></p>
+</footer></dialog>
 </template>
 <style>
+.coffee{margin-top:22px;border-top:1px solid #8797aa55;padding-top:18px}
+.coffee button.primary{display:flex;align-items:center;gap:9px;padding:12px;width:100%;background:#ffcf61;color:#182a3d;font-size:14px}
+.coffee button.primary:hover{background:#ffdf91;color:#17283d}
+.coffee span{margin-left:auto;min-width:auto;color:inherit;white-space:nowrap}
+.coffee p{margin-bottom:0}.coffee a{color:inherit}
+
 body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
 .choices{display:grid;gap:7px;margin:12px 0}.choices button{text-align:left}.choices input{display:block;width:100%}dialog strong{overflow-wrap:anywhere;min-width:0;font-size:17px}
 

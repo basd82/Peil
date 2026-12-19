@@ -52,3 +52,9 @@ Onder Instellingen kun je Warning en Critical afzonderlijk testen en dempen. De 
 Het vierkante bronicoon staat in public/icon.png. Na het genereren van het Apple-project moeten de iOS-iconen in de AppIcon-catalogus staan. Controleer bij updates de encryptieverklaring in src-tauri/Info.plist als afhankelijkheden of netwerkfuncties wijzigen.
 
 Voor de Mac App Store op Apple Silicon maakt `scripts/archive-mac.sh 3` lokaal een ondertekend sandboxarchief met buildnummer 3 en bijpassende crashsymbolen. Gebruik per upload een nieuw nummer. Het script controleert de UUID en uploadt niets. Verhoog voor iOS ook bundleVersion in src-tauri/tauri.ios.conf.json.
+
+## Vrijwillige bijdrage
+
+Stel bij het bouwen een openbare PayPal.Me- of donatielink zonder vast bedrag in via VITE_PAYPAL_URL in .env.local. De link wordt in de app opgenomen en mag geen geheime gegevens bevatten. Zonder geldige HTTPS-link blijft de knop onder Instellingen verborgen. De app opent de externe betaalpagina en verstuurt geen server- of gebruikersgegevens. De bijdrage verandert geen functies of toegang.
+
+Controleer voor App Store-distributie of de ontvanger en de betaalwijze voldoen aan de actuele voorwaarden van Apple voor vrijwillige giften (App Review Guidelines 3.2.1 vii).
