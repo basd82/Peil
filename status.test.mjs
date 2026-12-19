@@ -7,3 +7,9 @@ const svc={host:{name:'web'},name:'HTTP',state:{soft_state:'2',output:'timeout',
 assert.deepEqual(parse([svc],true),[{host:'web',name:'HTTP',state:'CRITICAL',info:'timeout',ack:true,maintenance:true}])
 assert.equal(parse([{host_name:'web',host_state:1}],false)[0].state,'DOWN')
 assert.throws(()=>parse([{}],false))
+import {severity} from './src/severity.mjs'
+assert.equal(severity([],false),0)
+assert.equal(severity([{state:'UNKNOWN'}],false),3)
+assert.equal(severity([{state:'WARNING'},{state:'UNKNOWN'}],false),1)
+assert.equal(severity([{state:'WARNING'},{state:'DOWN'}],false),2)
+assert.equal(severity([{state:'CRITICAL'}],true),4)

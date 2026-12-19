@@ -1,6 +1,6 @@
 {
- "productName":"Peil","version":"0.1.0","identifier":"nl.hobby.peil",
+ "productName":"Peil","version":"0.2.0","identifier":"nl.hobby.peil",
  "build":{"beforeDevCommand":"npm run dev","devUrl":"http://127.0.0.1:1420","beforeBuildCommand":"npm run build","frontendDist":"../dist"},
- "app":{"windows":[{"title":"Peil · Icinga","width":490,"height":680,"minWidth":370,"minHeight":460}],"security":{"csp":"default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost","capabilities":[{"identifier":"main","windows":["main"],"permissions":["core:default","opener:allow-open-url","opener:allow-default-urls"]}]}},
+ "app":{"windows":[{"title":"Peil · Icinga","visible":false,"width":455,"height":565,"backgroundThrottling":"disabled","minWidth":370,"minHeight":460}],"security":{"csp":"default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost","capabilities":[{"identifier":"main","windows":["main"],"permissions":["core:default","opener:allow-open-url","opener:allow-default-urls"]}]}},
  "bundle":{"active":true,"icon":["icons/32x32.png","icons/128x128.png","icons/icon.icns","icons/icon.ico"]}
 }

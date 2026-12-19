@@ -9,7 +9,13 @@ Open de hele projectmap in IntelliJ IDEA. Kies **Peil Desktop** en klik op Run. 
 - `./peil.sh package` bouwt de macOS-app. De eerste releasebuild kan enkele minuten duren.
 - Zonder lokale tools gebruik je Node 24, npm, Rust stable en de Tauri-platformvereisten. Voer eerst `npm ci` uit, daarna `npm run desktop`. Gebruik voor andere desktops `npx tauri build`.
 
-De interface staat in src/App.vue. De Rust-code in src-tauri/src/main.rs haalt statussen rechtstreeks op via HTTPS. status.mjs verwerkt beide Icinga-formaten. Kies Verbinding en meld je aan bij Icinga DB Web. De app bewaart het wachtwoord alleen tijdens de sessie. Bij sluiten blijft Peil draaien. Klik op de stip in de menubalk om het venster terug te halen. Rechtsklik voor Stop Peil. Grijs betekent geen verbinding, groen geen problemen, rood Critical of Down, geel Warning en paars Unknown. Na een fout kun je handmatig verversen. Check All vereist bevestiging in de browser.
+De interface staat in src/App.vue. De Rust-code in src-tauri/src/main.rs haalt statussen rechtstreeks op via HTTPS. status.mjs verwerkt beide Icinga-formaten. Kies Verbinding en meld je aan bij Icinga DB Web. Standaard bewaart Peil wachtwoorden alleen tijdens de sessie. Kies in Instellingen voor de sleutelhanger als je automatisch wilt verbinden. Serveradres en gebruikersnaam worden lokaal opgeslagen. Afmelden en verwijderen wissen het bijbehorende wachtwoord uit de sleutelhanger. Bij sluiten blijft Peil draaien. Klik op de stip in de menubalk om het venster terug te halen. Rechtsklik voor Stop Peil. Grijs met een vraagteken betekent dat gegevens ontbreken, groen geen problemen, rood Critical of Down, geel Warning en paars Unknown. Na een fout kun je handmatig verversen. Check All vereist bevestiging in de browser.
+
+## Peil 0.2 op macOS
+
+Open Instellingen om meerdere servers te verbinden. Kies één server om Check All te gebruiken. De menubalk toont het totale aantal problemen op alle actieve servers, ongeacht zoekopdrachten en filters. Bij een verbindingsfout telt Peil alleen de beschikbare gegevens en verschijnt een vraagteken. Na HTTP 401 of 403 wacht Peil op een handmatige poging.
+
+Kies een interval van 15 seconden tot 5 minuten en een licht, donker of automatisch thema. Automatisch starten is optioneel. Schakel dit in vanuit de app op de plek waar je die wilt houden. Bij automatisch starten blijft het venster verborgen. Peil heeft op de Mac geen Dock-icoon.
 
 ## Eerdere webdemo
 

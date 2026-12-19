@@ -1,87 +1,155 @@
 <script setup lang="ts">
-import {ref,computed} from 'vue'
+import {ref,computed,watch} from 'vue'
 import {invoke,isTauri} from '@tauri-apps/api/core'
 import {openUrl} from '@tauri-apps/plugin-opener'
 import {parse} from '../status.mjs'
+import {severity} from './severity.mjs'
 
 type Row={host:string,name:string,state:string,info:string,ack:boolean,maintenance:boolean}
+type Profile={base:string,user:string,db:boolean,remember:boolean}
+type Server=Profile & {rows:Row[],error:string,active:boolean,time:string}
 const states=['DOWN','CRITICAL','WARNING','UNKNOWN']
-const colors=['#992349','#c63333','#975800','#6544a4']
-const rows=ref<Row[]>([]), filter=ref(''), query=ref(''), hide=ref(false)
-const url=ref(localStorage.base||import.meta.env.VITE_ICINGA_URL || '')
-const db=ref(localStorage.mod!=='monitoring'), user=ref(''), password=ref('')
-const msg=ref('Meld je aan om actuele problemen te bekijken.'), busy=ref(false), live=ref(false)
-const modal=ref<HTMLDialogElement>(), error=ref('')
-let session:{base:string,user:string,password:string,db:boolean}|undefined
+const servers=ref<Server[]>((JSON.parse(localStorage.profiles||'[]') as Profile[]).map(p=>({...p,rows:[],error:'',active:p.remember,time:''})))
+const id=(s:Profile)=>JSON.stringify([s.base,s.user])
+const secrets=new Map<string,string>()
+const filter=ref(''), query=ref(''), hide=ref(false), scope=ref('')
+const url=ref(localStorage.base||import.meta.env.VITE_ICINGA_URL||'')
+const db=ref(localStorage.mod!=='monitoring'), user=ref(''), password=ref(''), remember=ref(false)
+const modal=ref<HTMLDialogElement>(), error=ref(''), busy=ref(false), auto=ref(false)
+const theme=ref(localStorage.theme||'system'), seconds=ref(Number(localStorage.seconds)||30)
+const media=matchMedia('(prefers-color-scheme: dark)')
+function paint(){
+ localStorage.theme=theme.value
+ document.documentElement.classList.toggle('dark',theme.value==='dark'||theme.value==='system'&&media.matches)
+}
+watch(theme,paint,{immediate:true}); media.onchange=paint
+let timer:number
+function schedule(){
+ window.clearTimeout(timer)
+ localStorage.seconds=String(seconds.value)
+ timer=window.setTimeout(()=>refresh(true),seconds.value*1000)
+}
+watch(seconds,schedule)
 const group=(r:Row)=>r.state==='UNREACHABLE'?'DOWN':r.state
+const active=computed(()=>servers.value.filter(s=>s.active))
+const selected=computed(()=>active.value.filter(s=>!scope.value||id(s)===scope.value))
+const single=computed(()=>selected.value.length===1?selected.value[0]:null)
+const rows=computed(()=>selected.value.flatMap(s=>s.rows.map(r=>({...r,server:s}))).sort((a,b)=>states.indexOf(group(a))-states.indexOf(group(b))))
 const visible=computed(()=>rows.value.filter(r=>(!filter.value||group(r)===filter.value)&&
-  (!hide.value||!(r.ack||r.maintenance))&&[r.host,r.name,r.info].join(' ').toLowerCase().includes(query.value.toLowerCase())))
-function light(level=4){
- if(isTauri())void invoke('indicator',{level,count:rows.value.length})
+ (!hide.value||!(r.ack||r.maintenance))&&[r.host,r.name,r.info].join(' ').toLowerCase().includes(query.value.toLowerCase())))
+function save(){
+ localStorage.profiles=JSON.stringify(servers.value.map(({base,user,db,remember})=>({base,user,db,remember})))
 }
-light()
-function connect(){
- const u=new URL(url.value)
- if(u.protocol!=='https:'||u.username||u.password){error.value='Gebruik een HTTPS-adres zonder inloggegevens.';return}
- const base=u.origin+u.pathname.replace(/\/+$/,'').replace(/\/dashboard$/,'')
- localStorage.base=base
- localStorage.mod=db.value?'db':'monitoring'
- session={base,user:user.value,password:password.value,db:db.value}
- password.value='';modal.value?.close();rows.value=[];filter.value='';query.value='';hide.value=false
- void refresh()
+function light(){
+ const all=active.value.flatMap(s=>s.rows)
+ if(isTauri())void invoke('indicator',{level:severity(all,!active.value.length||active.value.some(s=>s.error||!s.time)),count:all.length})
 }
-async function refresh(){
- if(!session||busy.value)return
+async function load(s:Server,pw?:string){
+ const {base,user,db,remember}=s
+ const [hosts,services]=await invoke<[unknown[],unknown[]]>('status',{base,user,db,remember,password:pw??secrets.get(id(s))??null})
+ s.rows=[...parse(hosts,false),...parse(services,true)]
+ s.error='';s.time=new Date().toLocaleTimeString('nl-NL')
+}
+async function refresh(automatic=false){
+ if(busy.value)return
  busy.value=true
- msg.value='Status ophalen…'
+ await Promise.all(active.value.map(async s=>{
+  if(automatic && /HTTP (401|403)|wachtwoord|sleutelhanger/i.test(s.error))return
+  try{await load(s)}catch(e){s.rows=[];s.error=String(e)}
+ }))
+ busy.value=false;light();schedule()
+}
+function edit(s?:Server){
+ error.value='';password.value=''
+ user.value=s?.user||'';url.value=s?.base||localStorage.base||import.meta.env.VITE_ICINGA_URL||''
+ db.value=s?.db??(localStorage.mod!=='monitoring');remember.value=s?.remember??false
+}
+async function connect(){
+ if(busy.value)return
+ const u=new URL(url.value)
+ if(u.protocol!=='https:'||u.username||u.password){error.value='Gebruik HTTPS zonder inloggegevens in het adres.';return}
+ const base=u.origin+u.pathname.replace(/\/+$/,'').replace(/\/dashboard$/,'')
+ const s:Server={base,user:user.value,db:db.value,remember:remember.value,rows:[],active:true,time:'',error:''}
+ const old=servers.value.find(x=>id(x)===id(s))
+ const pw=password.value
+ busy.value=true;error.value=''
  try{
- const [hosts,services]=await invoke<[unknown[],unknown[]]>('status',session)
- rows.value=[...parse(hosts,false),...parse(services,true)].sort((a,b)=>states.indexOf(group(a))-states.indexOf(group(b)))
- live.value=true
- light(rows.value.some(r=>['DOWN','CRITICAL'].includes(group(r)))?2:rows.value.some(r=>r.state==='WARNING')?1:rows.value.length?3:0)
- msg.value=new URL(session.base).host+' · '+new Date().toLocaleTimeString('nl-NL')
- }catch(e){rows.value=[];live.value=false;light();msg.value=String(e)}
- finally{busy.value=false}
+  await load(s,pw)
+  if(old?.remember&&!s.remember)await invoke('forget',{base,user:s.user})
+  if(s.remember)secrets.delete(id(s));else secrets.set(id(s),pw)
+  if(old)Object.assign(old,s);else servers.value.push(s)
+  save();scope.value='';filter.value='';query.value='';hide.value=false;modal.value?.close()
+ }catch(e){error.value=String(e)}
+ finally{busy.value=false;password.value='';light();schedule()}
 }
-function logout(){
- session=undefined;rows.value=[];live.value=false;user.value='';password.value='';msg.value='Afgemeld';light();modal.value?.close()
+async function disconnect(s:Server,remove:boolean){
+ if(busy.value)return
+ busy.value=true
+ try{
+  if(s.remember)await invoke('forget',{base:s.base,user:s.user})
+  secrets.delete(id(s));s.remember=false;s.active=false;s.rows=[];s.time='';s.error=''
+  if(remove)servers.value=servers.value.filter(x=>id(s)!==id(x))
+  scope.value='';save();edit();light()
+ }catch(e){error.value=String(e)}
+ finally{busy.value=false;schedule()}
 }
-function detail(r:Row){
- if(!session)return
- const d=session.db
- const u=new URL(session.base+'/'+(d?'icingadb/':'monitoring/')+(r.name?'service':'host')+(d?'':'/show'))
+async function startup(enabled:boolean|null){
+ try{auto.value=await invoke<boolean>('startup',{enabled})}
+ catch(e){error.value=String(e)}
+}
+function detail(r:Row & {server:Profile}){
+ const d=r.server.db
+ const u=new URL(r.server.base+'/'+(d?'icingadb/':'monitoring/')+(r.name?'service':'host')+(d?'':'/show'))
  u.searchParams.set(d&&!r.name?'name':'host',r.host)
  if(r.name)u.searchParams.set(d?'name':'service',r.name)
  void openUrl(u.href)
 }
 function checkAll(){
- if(session?.db&&live.value)void openUrl(session.base+'/icingadb/services/schedule-check?service.state.soft_state!=0&service.state.soft_state!=99&service.active_checks_enabled=y')
+ const s=single.value
+ if(s?.db&&!s.error)void openUrl(s.base+'/icingadb/services/schedule-check?service.state.soft_state!=0&service.state.soft_state!=99&service.active_checks_enabled=y')
 }
-setInterval(()=>{if(live.value)void refresh()},30000)
+function settings(){edit();modal.value?.showModal();if(isTauri())void startup(null)}
+if(isTauri()){light();void refresh()}
 </script>
 <template>
-<header><strong>Peil</strong><button :disabled="busy" @click="error='';modal?.showModal()">Verbinding</button></header>
+<header><strong>Peil</strong><button :disabled="busy" @click="settings">Instellingen</button></header>
 <main>
-<div class="line"><h2>Problemen</h2><button :disabled="busy||!session" @click="refresh">↻ Verversen</button></div>
-<p role="status">{{msg}}</p>
-<section><button v-for="(s,i) in states" :key="s" :class="{active:filter===s}" :style="{'--c':colors[i]}" @click="filter=filter===s?'':s"><b>{{live?rows.filter(r=>group(r)===s).length:'—'}}</b>{{s}}</button></section>
-<div class="line filters"><input v-model="query" type="search" placeholder="Zoek host of service"><button class="primary" :disabled="!live||!session?.db||!rows.some(r=>r.name)" @click="checkAll">Check All ↗</button></div>
+<div class="line"><h2>Problemen</h2><button :disabled="busy||!active.length" @click="refresh()">{{busy?'Ophalen…':'↻ Verversen'}}</button></div>
+<select v-if="active.length>1" v-model="scope" aria-label="Server"><option value="">Alle servers</option><option v-for="s in active" :key="id(s)" :value="id(s)">{{s.user}} · {{s.base}}</option></select>
+<p v-for="s in active" :key="id(s)" :class="{warn:s.error}">{{s.user}} · {{s.base}} · {{s.error||s.time||'Verbinden…'}}</p>
+<section><button v-for="s in states" :key="s" :class="[s,{active:filter===s}]" @click="filter=filter===s?'':s"><b>{{selected.some(x=>x.time&&!x.error)?rows.filter(r=>group(r)===s).length:'—'}}</b>{{s}}</button></section>
+<template v-if="active.length">
+<div class="line filters"><input v-model="query" type="search" placeholder="Zoek host of service"><button class="primary" :disabled="busy||!single?.db||!rows.some(r=>r.name)" @click="checkAll">Check All ↗</button></div>
 <label><input type="checkbox" v-model="hide"> Verberg bevestigd en onderhoud</label>
-<p v-if="live">{{visible.length}} van {{rows.length}} problemen zichtbaar</p>
-<article v-if="visible.length"><button v-for="r in visible" :key="JSON.stringify([r.host,r.name])" class="row" :style="{'--c':colors[states.indexOf(group(r))]}" @click="detail(r)">
-<span>{{r.state}}</span><div><strong>{{r.host}} {{r.name}}</strong><p>{{r.ack?'Bevestigd · ':''}}{{r.maintenance?'Onderhoud · ':''}}{{r.info}}</p></div></button></article>
-<p v-if="live&&session?.db">Check All opent Icinga voor bevestiging van alle actieve probleemservices, inclusief verborgen resultaten.</p>
-<button v-if="!session" class="primary" @click="modal?.showModal()">Verbinden met Icinga</button>
+<p v-if="selected.some(s=>s.time&&!s.error)">{{visible.length}} van {{rows.length}} problemen zichtbaar</p>
+<article v-if="visible.length"><button v-for="r in visible" :key="JSON.stringify([id(r.server),r.host,r.name])" class="row" @click="detail(r)">
+<span :class="group(r)">{{r.state}}</span><div><strong>{{r.host}} {{r.name}}</strong><small v-if="selected.length>1">{{r.server.base}}</small><p>{{r.ack?'Bevestigd · ':''}}{{r.maintenance?'Onderhoud · ':''}}{{r.info}}</p></div></button></article>
+<p>{{single?'Check All opent Icinga voor alle actieve probleemservices, inclusief verborgen resultaten.':'Selecteer één server voor Check All.'}}</p>
+</template>
+<template v-else><p>Verbind een Icinga-server om hosts en services te volgen.</p><button class="primary" @click="settings">Verbinden met Icinga</button></template>
 </main>
-<dialog ref="modal" @close="password=''"><form @submit.prevent="connect">
-<h2>Icinga Web 2</h2><label>Server<input v-model="url" required type="url"></label>
+<dialog ref="modal" @close="password=''" @cancel="busy && $event.preventDefault()">
+<div class="line"><h2>Instellingen</h2><button :disabled="busy" @click="modal?.close()">Sluiten</button></div>
+<div class="line"><label>Thema<select v-model="theme"><option value="system">Systeem</option><option value="light">Licht</option><option value="dark">Donker</option></select></label>
+<label>Verversen<select v-model="seconds"><option v-for="n in [15,30,60,120,300]" :key="n" :value="n">{{n}} seconden</option></select></label></div>
+<label><input type="checkbox" :checked="auto" @click.prevent="startup(!auto)"> Automatisch starten bij inloggen</label>
+<h3>Servers</h3>
+<div v-for="s in servers" :key="id(s)"><p>{{s.user}} · {{s.base}} · {{s.active?'Actief':'Afgemeld'}}</p>
+<div class="line"><button :disabled="busy" @click="edit(s)">Invullen</button><button v-if="s.active" :disabled="busy" @click="disconnect(s,false)">Afmelden</button><button :disabled="busy" @click="disconnect(s,true)">Verwijderen</button></div></div>
+<form @submit.prevent="connect">
+<h3>Verbinding</h3>
+<label>Server<input v-model="url" required type="url" placeholder="https://voorbeeld.nl/icingaweb2"></label>
 <label>Module<select v-model="db"><option :value="true">Icinga DB Web</option><option :value="false">Monitoring</option></select></label>
 <label>Gebruikersnaam<input v-model="user" required></label><label>Wachtwoord<input v-model="password" type="password" required></label>
-<p>{{error||'Alleen de URL en module worden opgeslagen.'}}</p>
-<div class="line"><button type="button" @click="modal?.close()">Terug</button><button class="primary">Verbinden</button></div>
-<button v-if="session" type="button" @click="logout">Afmelden</button>
+<label><input v-model="remember" type="checkbox"> Bewaren in sleutelhanger en automatisch verbinden</label>
+<p>Afmelden verwijdert het opgeslagen wachtwoord.</p>
+<p v-if="error" class="warn" role="alert">{{error}}</p>
+<button class="primary" :disabled="busy">{{busy?'Bezig…':'Verbinden'}}</button>
 </form></dialog>
 </template>
 <style>
 main{margin:18px auto}h2{margin:0}section{grid-template-columns:repeat(4,1fr);gap:6px;margin:14px 0}section button{padding:9px 5px;text-align:center;font-size:11px}b{font-size:23px}.row{width:100%;text-align:left;border:none;padding:12px}.filters{margin:16px 0;gap:6px}.filters input{flex:1;min-width:120px;width:50%}button:enabled:hover{background:#e2f1f1;color:#124c51}main>button{margin-top:22px;width:100%}
+.DOWN{--c:#992349}.CRITICAL{--c:#c63333}.WARNING{--c:#975800}.UNKNOWN{--c:#6544a4}.warn{color:#c63333}
+p{overflow-wrap:anywhere;font-size:13px}dialog{padding:18px;color:inherit}dialog button{font-size:13px;padding:8px}dialog .line label{flex:1;min-width:0}dialog select,main select{display:block;width:100%;margin:7px 0;padding:8px}form input[type=checkbox]{display:inline;width:auto;margin:0}dialog>.line:first-child{margin-bottom:14px}
+.dark{color-scheme:dark}.dark body{background:#101b27;color:#e3edf8}.dark :is(dialog,article,button:not(.primary),input,select){background:#1b2b3c;border-color:#374659}.dark :is(p,label,small){color:#b4c7da}.dark .DOWN{--c:#ff8baa}.dark .CRITICAL{--c:#ff9786}.dark .WARNING{--c:#ffc45a}.dark .UNKNOWN{--c:#cbb6ff}.dark .warn{color:#ff9786}.dark button:enabled:hover{background:#295964;color:white}
 </style>
