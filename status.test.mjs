@@ -1,0 +1,9 @@
+import {parse} from './status.mjs'
+import assert from 'node:assert/strict'
+const host={name:'web',state:{soft_state:0}}
+assert.deepEqual(parse([host],false),[])
+assert.equal(parse([{...host,state:{soft_state:1}}],false)[0].state,'DOWN')
+const svc={host:{name:'web'},name:'HTTP',state:{soft_state:'2',output:'timeout',is_acknowledged:true,in_downtime:'y'}}
+assert.deepEqual(parse([svc],true),[{host:'web',name:'HTTP',state:'CRITICAL',info:'timeout',ack:true,maintenance:true}])
+assert.equal(parse([{host_name:'web',host_state:1}],false)[0].state,'DOWN')
+assert.throws(()=>parse([{}],false))

@@ -1,0 +1,56 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+use tauri::{Manager, menu::MenuBuilder, tray::{TrayIconBuilder, TrayIconEvent, MouseButton, MouseButtonState}};
+
+#[tauri::command]
+async fn status(base:String, user:String, password:String, db:bool) -> Result<Vec<serde_json::Value>,String> {
+    let client=reqwest::Client::builder().https_only(true).redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(20)).build().map_err(|e|e.to_string())?;
+    let mut result=Vec::new();
+    for obj in ["host","service"] {
+        let path=if db {"icingadb"} else {"monitoring/list"};
+        let mut columns=if db {vec!["host.name".to_string()]} else {vec!["host_name".to_string()]};
+        if obj=="service" {columns.push(if db {"service.name"} else {"service_description"}.into())}
+        if db {
+            for key in ["soft_state","output","is_acknowledged","in_downtime"] {columns.push(format!("{obj}.state.{key}"))}
+        } else {
+            for key in ["state","output","acknowledged","in_downtime"] {columns.push(format!("{obj}_{key}"))}
+        }
+        let response=client.get(format!("{base}/{path}/{obj}s")).query(&[("format","json"),("columns",&columns.join(","))])
+            .basic_auth(&user,Some(&password)).header("Accept","application/json")
+            .send().await.map_err(|_|"Verbinding mislukt. Controleer het adres en TLS.")?;
+        if !response.status().is_success(){return Err(format!("Icinga HTTP {}",response.status()))}
+        result.push(response.json().await.map_err(|_|"Geen JSON ontvangen. Controleer Basic Auth.")?);
+    }
+    Ok(result)
+}
+
+#[tauri::command]
+fn indicator(app:tauri::AppHandle, level:u8, count:usize) {
+    if let Some(tray)=app.tray_by_id("peil") {
+        let rgb=match level {0=>[34,197,125],1=>[255,174,28],2=>[244,62,81],3=>[162,99,245],_=>[150,160,174]};
+        let mut bytes=Vec::new();
+        for y in -16..16 { for x in -16..16 {
+            bytes.extend_from_slice(&rgb);
+            bytes.push(if x*x+y*y<170 {255} else {0});
+        }}
+        let _=tray.set_icon(Some(tauri::image::Image::new_owned(bytes,32,32)));
+        let _=tray.set_tooltip(Some(if level>3 {"Peil · Geen verbinding".into()} else {format!("Peil · {count} problemen")}));
+    }
+}
+fn show(app:&tauri::AppHandle){
+    if let Some(w)=app.get_webview_window("main"){let _=w.show();let _=w.unminimize();let _=w.set_focus();}
+}
+fn main(){
+    tauri::Builder::default().plugin(tauri_plugin_opener::init())
+    .invoke_handler(tauri::generate_handler![status,indicator])
+    .setup(|app|{
+        let menu=MenuBuilder::new(app).text("open","Open Peil").text("quit","Stop Peil").build()?;
+        TrayIconBuilder::with_id("peil").icon(app.default_window_icon().unwrap().clone()).menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app,event| match event.id.as_ref() {"open"=>show(app),"quit"=>app.exit(0),_=>{}})
+        .on_tray_icon_event(|tray,event| if matches!(event,TrayIconEvent::Click{button:MouseButton::Left,button_state:MouseButtonState::Up,..}){show(tray.app_handle())})
+        .build(app)?;
+        Ok(())
+    }).on_window_event(|w,e|if let tauri::WindowEvent::CloseRequested{api,..}=e{api.prevent_close();let _=w.hide();})
+    .run(tauri::generate_context!()).expect("Peil kon niet starten");
+}

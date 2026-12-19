@@ -1,0 +1,9 @@
+.tools/
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+.idea/workspace.xml
+.idea/shelf/
+.env*
+.DS_Store

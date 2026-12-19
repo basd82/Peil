@@ -1,0 +1,15 @@
+<!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Peil · Icinga</title><link rel="manifest" href="/app.webmanifest"><link rel="apple-touch-icon" href="/small.png"><link rel="stylesheet" href="/style.css">
+<header><strong><img src="/small.png" width="36" alt="">Peil</strong><button id="settings">Verbinding</button></header>
+<main><div class="line"><small id="source">DEMO · ICINGA WEB 2</small><button id="refresh">↻ Verversen</button></div>
+<div class="line"><h1>Problemen</h1><button class="primary" id="all">Check All ↗</button></div><p id="message" role="status"></p>
+<section id="counts"></section>
+<div class="line filters"><input type="search" id="search" placeholder="Zoek host of service" aria-label="Zoeken"><label><input id="hide" type="checkbox"> Verberg bevestigd en onderhoud</label></div>
+<article id="list"></article><p id="foot"></p></main>
+<dialog id="modal"><form id="form"><h2>Verbinding met Icinga</h2>
+<label>Icinga Web 2-adres<input type="url" required id="url"></label>
+<label>Module<select id="module"><option value="db">Icinga DB Web</option><option value="monitoring">Monitoring</option></select></label>
+<label>Gebruikersnaam<input required id="user" autocomplete="username"></label>
+<label>Wachtwoord<input required type="password" id="pass" autocomplete="current-password"></label>
+<p>HTTPS met Basic Auth. Controleer het adres voordat je verbindt. Alleen het adres en de module worden bewaard.</p>
+<div class="line"><button type="button" id="cancel">Terug</button><button class="primary">Verbinden</button></div>
+<button type="button" id="demo">Afmelden en demo openen</button></form></dialog><script src="/app.js"></script></html>
