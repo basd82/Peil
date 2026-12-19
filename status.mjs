@@ -13,7 +13,8 @@ export function parse(data,service){
  const state=/^[0-3]$/.test(s)?(service?['OK','WARNING','CRITICAL','UNKNOWN']:['UP','DOWN','UNREACHABLE'])[+s]:s
  if(['OK','UP','PENDING','99'].includes(state))return []
  if(!['WARNING','CRITICAL','UNKNOWN','DOWN','UNREACHABLE'].includes(state))fail()
+ const fieldActive=get("service.active_checks_enabled","active_checks_enabled")
  const yes=v=>['true','1','y','yes'].includes(String(v).toLowerCase())
- return [{host,name,state,info:String(field('output')??''),ack:yes(field('is_acknowledged')??field('acknowledged')),maintenance:yes(field('in_downtime'))}]
+ return [{...(service && fieldActive!==undefined?{activeCheck:yes(fieldActive)}:{}),host,name,state,info:String(field('output')??''),ack:yes(field('is_acknowledged')??field('acknowledged')),maintenance:yes(field('in_downtime'))}]
  })
 }

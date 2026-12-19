@@ -13,7 +13,7 @@ De interface staat in src/App.vue. De Rust-code in src-tauri/src/main.rs haalt s
 
 ## Peil 0.2 op macOS
 
-Open Instellingen om meerdere servers te verbinden. Kies één server om Check All te gebruiken. De menubalk toont het totale aantal problemen op alle actieve servers, ongeacht zoekopdrachten en filters. Bij een verbindingsfout telt Peil alleen de beschikbare gegevens en verschijnt een vraagteken. Na HTTP 401 of 403 wacht Peil op een handmatige poging.
+Open Instellingen om meerdere servers te verbinden. Kies één Icinga DB Web-server voor Check All. Eén klik verstuurt direct de opdracht check-now voor actieve services in Warning, Critical of Unknown, inclusief verborgen, bevestigde en in onderhoud geplaatste services. Het getal op de knop is de laatste momentopname. Icinga bepaalt de selectie bij uitvoering. De menubalk toont het totale aantal problemen op alle actieve servers, ongeacht zoekopdrachten en filters. Bij een verbindingsfout telt Peil alleen de beschikbare gegevens en verschijnt een vraagteken. Na HTTP 401 of 403 wacht Peil op een handmatige poging.
 
 Kies een interval van 15 seconden tot 5 minuten en een licht, donker of automatisch thema. Automatisch starten is optioneel. Schakel dit in vanuit de app op de plek waar je die wilt houden. Bij automatisch starten blijft het venster verborgen. Peil heeft op de Mac geen Dock-icoon.
 

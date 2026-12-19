@@ -5,7 +5,7 @@ import {openUrl} from '@tauri-apps/plugin-opener'
 import {parse} from '../status.mjs'
 import {severity} from './severity.mjs'
 
-type Row={host:string,name:string,state:string,info:string,ack:boolean,maintenance:boolean}
+type Row={activeCheck?:boolean,host:string,name:string,state:string,info:string,ack:boolean,maintenance:boolean}
 type Profile={base:string,user:string,db:boolean,remember:boolean}
 type Server=Profile & {rows:Row[],error:string,active:boolean,time:string}
 const states=['DOWN','CRITICAL','WARNING','UNKNOWN']
@@ -104,9 +104,22 @@ function detail(r:Row & {server:Profile}){
  if(r.name)u.searchParams.set(d?'name':'service',r.name)
  void openUrl(u.href)
 }
-function checkAll(){
+const feedback=ref(''), failed=ref(false), checking=ref(false), cooldown=ref(false)
+const targets=computed(()=>single.value?.rows.filter(r=>r.name&&r.activeCheck&&['WARNING','CRITICAL','UNKNOWN'].includes(r.state)).length||0)
+watch(single,()=>{feedback.value=''})
+async function checkAll(){
  const s=single.value
- if(s?.db&&!s.error)void openUrl(s.base+'/icingadb/services/schedule-check?service.state.soft_state!=0&service.state.soft_state!=99&service.active_checks_enabled=y')
+ if(!s?.db||s.error||busy.value||cooldown.value||!targets.value)return
+ busy.value=true;checking.value=true;failed.value=false;feedback.value='Hercontrole aanvragen…'
+ try{
+  await invoke('check_all',{base:s.base,user:s.user,password:secrets.get(id(s))??null})
+  feedback.value='Icinga heeft de hercontrole ingepland. Resultaten volgen bij het verversen.'
+  window.setTimeout(()=>refresh(true),5000)
+ }catch(e){failed.value=true;feedback.value=String(e)}
+ finally{
+  checking.value=false;busy.value=false;cooldown.value=true;schedule()
+  window.setTimeout(()=>{cooldown.value=false},5000)
+ }
 }
 function settings(){edit();modal.value?.showModal();if(isTauri())void startup(null)}
 if(isTauri()){light();void refresh()}
@@ -115,16 +128,18 @@ if(isTauri()){light();void refresh()}
 <header><strong>Peil</strong><button :disabled="busy" @click="settings">Instellingen</button></header>
 <main>
 <div class="line"><h2>Problemen</h2><button :disabled="busy||!active.length" @click="refresh()">{{busy?'Ophalen…':'↻ Verversen'}}</button></div>
-<select v-if="active.length>1" v-model="scope" aria-label="Server"><option value="">Alle servers</option><option v-for="s in active" :key="id(s)" :value="id(s)">{{s.user}} · {{s.base}}</option></select>
+<select v-if="active.length>1" v-model="scope" :disabled="busy" aria-label="Server"><option value="">Alle servers</option><option v-for="s in active" :key="id(s)" :value="id(s)">{{s.user}} · {{s.base}}</option></select>
 <p v-for="s in active" :key="id(s)" :class="{warn:s.error}">{{s.user}} · {{s.base}} · {{s.error||s.time||'Verbinden…'}}</p>
 <section><button v-for="s in states" :key="s" :class="[s,{active:filter===s}]" @click="filter=filter===s?'':s"><b>{{selected.some(x=>x.time&&!x.error)?rows.filter(r=>group(r)===s).length:'—'}}</b>{{s}}</button></section>
 <template v-if="active.length">
-<div class="line filters"><input v-model="query" type="search" placeholder="Zoek host of service"><button class="primary" :disabled="busy||!single?.db||!rows.some(r=>r.name)" @click="checkAll">Check All ↗</button></div>
+<div class="line filters"><input v-model="query" type="search" placeholder="Zoek host of service"><button class="primary" :disabled="busy||cooldown||!single?.db||!targets" @click="checkAll">{{checking?'Bezig…':'Check All ('+targets+')'}}</button></div>
+<p role="status" v-if="feedback" :class="{warn:failed}">{{feedback}}</p>
+<p v-if="single?.db">Direct alle actieve probleemservices op deze server controleren, ook verborgen, bevestigde en in onderhoud.</p>
 <label><input type="checkbox" v-model="hide"> Verberg bevestigd en onderhoud</label>
 <p v-if="selected.some(s=>s.time&&!s.error)">{{visible.length}} van {{rows.length}} problemen zichtbaar</p>
 <article v-if="visible.length"><button v-for="r in visible" :key="JSON.stringify([id(r.server),r.host,r.name])" class="row" @click="detail(r)">
 <span :class="group(r)">{{r.state}}</span><div><strong>{{r.host}} {{r.name}}</strong><small v-if="selected.length>1">{{r.server.base}}</small><p>{{r.ack?'Bevestigd · ':''}}{{r.maintenance?'Onderhoud · ':''}}{{r.info}}</p></div></button></article>
-<p>{{single?'Check All opent Icinga voor alle actieve probleemservices, inclusief verborgen resultaten.':'Selecteer één server voor Check All.'}}</p>
+<p>{{single?(single.db?'':'Check All vereist Icinga DB Web.'):'Selecteer één server voor Check All.'}}</p>
 </template>
 <template v-else><p>Verbind een Icinga-server om hosts en services te volgen.</p><button class="primary" @click="settings">Verbinden met Icinga</button></template>
 </main>

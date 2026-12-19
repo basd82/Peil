@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod check;
 use tauri::{
     menu::MenuBuilder,
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -35,6 +36,9 @@ async fn status(
             vec!["host_name".to_string()]
         };
         if obj == "service" {
+            if db {
+                columns.push("service.active_checks_enabled".into());
+            }
             columns.push(
                 if db {
                     "service.name"
@@ -153,7 +157,13 @@ fn main() {
                 .arg("--hidden")
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![status, indicator, startup, forget])
+        .invoke_handler(tauri::generate_handler![
+            check::check_all,
+            status,
+            indicator,
+            startup,
+            forget
+        ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
