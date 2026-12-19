@@ -9,9 +9,21 @@ Open de hele projectmap in IntelliJ IDEA. Kies **Peil Desktop** en klik op Run. 
 - `./peil.sh package` bouwt de macOS-app. De eerste releasebuild kan enkele minuten duren.
 - Zonder lokale tools gebruik je Node 24, npm, Rust stable en de Tauri-platformvereisten. Voer eerst `npm ci` uit, daarna `npm run desktop`. Gebruik voor andere desktops `npx tauri build`.
 
-De interface staat in src/App.vue. De Rust-code in src-tauri/src/main.rs haalt statussen rechtstreeks op via HTTPS. status.mjs verwerkt beide Icinga-formaten. Kies Verbinding en meld je aan bij Icinga DB Web. Standaard bewaart Peil wachtwoorden alleen tijdens de sessie. Kies in Instellingen voor de sleutelhanger als je automatisch wilt verbinden. Serveradres en gebruikersnaam worden lokaal opgeslagen. Afmelden en verwijderen wissen het bijbehorende wachtwoord uit de sleutelhanger. Bij sluiten blijft Peil draaien. Klik op de stip in de menubalk om het venster terug te halen. Rechtsklik voor Stop Peil. Grijs met een vraagteken betekent dat gegevens ontbreken, groen geen problemen, rood Critical of Down, geel Warning en paars Unknown. Na een fout kun je handmatig verversen. Check All vereist bevestiging in de browser.
+De interface staat in src/App.vue. De Rust-code in src-tauri/src/lib.rs haalt statussen rechtstreeks op via HTTPS. status.mjs verwerkt beide Icinga-formaten. Kies Verbinding en meld je aan bij Icinga DB Web. Standaard bewaart Peil wachtwoorden alleen tijdens de sessie. Kies in Instellingen voor de sleutelhanger als je automatisch wilt verbinden. Serveradres en gebruikersnaam worden lokaal opgeslagen. Afmelden en verwijderen wissen het bijbehorende wachtwoord uit de sleutelhanger. Bij sluiten blijft Peil draaien. Klik op de stip in de menubalk om het venster terug te halen. Rechtsklik voor Stop Peil. Grijs met een vraagteken betekent dat gegevens ontbreken, groen geen problemen, rood Critical of Down, geel Warning en paars Unknown. Na een fout kun je handmatig verversen.
 
-## Peil 0.3 op macOS
+## Acties en geluid in Peil 0.4
+
+Klik, rechtsklik of tik op een probleem voor de acties. Hercontrole, acknowledge en vaste downtime gebruiken de rechten van de aangemelde gebruiker in Icinga DB Web. Geef tijden op in de tijdzone van dat account. Controleer bij een onduidelijk antwoord de status in Icinga voor je het nogmaals probeert.
+
+Geluid dempen geldt per serveradres, host en service op dit apparaat. Gebruik een duur, een eindtijd of permanent. Onder Instellingen kun je elke demping verwijderen. Afloop geeft geen herhaalde melding voor een ongewijzigd probleem. Nieuwe verbindingen beginnen met een leeg serverveld.
+
+## Apple-builds
+
+Gebruik op de ontwikkel-Mac `./peil.sh package` voor de ondertekende app. Als .tools/mac-signing-id bestaat gebruikt het script de opgegeven lokale identiteit. Controleer met `codesign -dv --verbose=4 Peil.app` het team en de identifier voordat je een update installeert. Een losse ontwikkelserver is geen vervanging voor de ondertekende app.
+
+Voor iOS op een nieuwe Mac installeer je Xcode, de vereiste Rust-targets en de Tauri iOS-tools. Voer na npm ci eerst `npx tauri ios init` uit. Het gegenereerde Xcode-project in src-tauri/gen/apple is lokaal. Op de geconfigureerde Mac werkt `./peil.sh ios-build` voor een simulatorbuild. Gebruik `./peil.sh ios-xcode` om te ontwikkelen. Een simulatorbuild is niet geschikt voor TestFlight. iOS controleert in de voorgrond en heeft nog geen pushmeldingen.
+
+## Peil op macOS
 
 Open Instellingen om meerdere servers te verbinden. Kies één Icinga DB Web-server voor Check All. Eén klik verstuurt direct de opdracht check-now voor actieve services in Warning, Critical of Unknown, inclusief verborgen, bevestigde en in onderhoud geplaatste services. Het getal op de knop is de laatste momentopname. Icinga bepaalt de selectie bij uitvoering. De menubalk toont het totale aantal problemen op alle actieve servers, ongeacht zoekopdrachten en filters. Bij een verbindingsfout telt Peil alleen de beschikbare gegevens en verschijnt een vraagteken. Na HTTP 401 of 403 wacht Peil op een handmatige poging.
 

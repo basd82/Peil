@@ -28,3 +28,11 @@ const recovered=transitions(escalated.next,[])
 assert.deepEqual([...transitions(recovered.next,[warning]).alerts],['WARNING'])
 assert.equal(transitions(new Map(),[{...critical,ack:true},{...warning,maintenance:true}]).alerts.size,0)
 assert.deepEqual([...transitions(new Map(),[warning,{...critical,host:'db'}]).alerts],['WARNING','CRITICAL'])
+import {muteKey,muted} from './src/alerts.mjs'
+const key=muteKey('a','web','http')
+const rules={[key]:100}
+assert.equal(transitions(new Map(),[critical],rules,'a',99).alerts.size,0)
+assert.equal(transitions(new Map(),[critical],rules,'a',100).alerts.size,1)
+assert.equal(transitions(new Map(),[critical],rules,'b',99).alerts.size,1)
+assert.equal(muted(rules,'a',{...critical,host:'other'},99),false)
+assert.equal(muted(JSON.parse(JSON.stringify({[key]:null})),'a',critical,999999),true)

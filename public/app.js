@@ -59,7 +59,7 @@ async function refresh(){
  render()
 }
 $('settings').onclick=()=>{
- $('url').value=localStorage.base||''
+ $('url').value=''
  $('module').value=localStorage.mod||'db'
  $('modal').showModal()
 }
@@ -73,7 +73,7 @@ $('form').onsubmit=e=>{
  const base=u.origin+u.pathname.replace(/\/+$/,'').replace(/\/dashboard$/,'')
  const mod=$('module').value
  const auth='Basic '+btoa(String.fromCharCode(...new TextEncoder().encode($('user').value+':'+$('pass').value)))
- localStorage.base=base;localStorage.mod=mod
+ localStorage.mod=mod
  session={base,mod,auth};rows=null;filter='';$('search').value=''
  $('modal').close();render();refresh()
 }

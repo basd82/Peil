@@ -12,12 +12,82 @@ fn accepted(reply: &Value) -> bool {
 
 #[tauri::command]
 pub async fn check_all(base: String, user: String, password: Option<String>) -> Result<(), String> {
-    let password = match password {
-        Some(p) => p,
-        None => super::credential(&base, &user)?
-            .get_password()
-            .map_err(|_| "Meld opnieuw aan bij Icinga.")?,
+    send(
+        format!("{base}/icingadb/services/check-now?{FILTER}"),
+        base,
+        user,
+        password,
+        vec![("btn_submit", "1")],
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn object_action(
+    base: String,
+    user: String,
+    password: Option<String>,
+    target: Value,
+) -> Result<(), String> {
+    let field = |k: &str| target[k].as_str().unwrap_or("");
+    let host = field("host");
+    let service = field("name");
+    let action = field("action");
+    if host.is_empty() {
+        return Err("Host ontbreekt".into());
+    }
+    let obj = if service.is_empty() {
+        "host"
+    } else {
+        "service"
     };
+    let mut data = vec![("btn_submit", "1")];
+    match action {
+        "check-now" => (),
+        "acknowledge" | "schedule-downtime" => {
+            if field("comment").trim().is_empty() {
+                return Err("Commentaar ontbreekt".into());
+            }
+            data.push(("comment", field("comment")));
+            if action == "schedule-downtime" {
+                if field("start").is_empty() || field("end") <= field("start") {
+                    return Err("Controleer begin en einde".into());
+                }
+                data.extend([
+                    ("start", field("start")),
+                    ("end", field("end")),
+                    ("child_options", "0"),
+                    ("flexible", "0"),
+                ]);
+                if service.is_empty() {
+                    data.push(("all_services", "0"));
+                }
+            } else {
+                data.extend([("notify", "0"), ("sticky", "0"), ("persistent", "0")]);
+            }
+        }
+        _ => return Err("Onbekende actie".into()),
+    }
+    let mut url = reqwest::Url::parse(&format!("{base}/icingadb/{obj}/{action}"))
+        .map_err(|_| "Ongeldig adres")?;
+    if service.is_empty() {
+        url.query_pairs_mut().append_pair("name", host);
+    } else {
+        url.query_pairs_mut()
+            .append_pair("name", service)
+            .append_pair("host.name", host);
+    }
+    send(url.to_string(), base, user, password, data).await
+}
+
+async fn send(
+    url: String,
+    base: String,
+    user: String,
+    password: Option<String>,
+    data: Vec<(&str, &str)>,
+) -> Result<(), String> {
+    let password = super::session::password(&base, &user, password)?;
     let client = reqwest::Client::builder()
         .https_only(true)
         .redirect(reqwest::redirect::Policy::none())
@@ -25,28 +95,26 @@ pub async fn check_all(base: String, user: String, password: Option<String>) -> 
         .build()
         .map_err(|_| "Kan geen verbinding voorbereiden.")?;
     let reply = client
-        .post(format!("{base}/icingadb/services/check-now?{FILTER}"))
+        .post(url)
         .basic_auth(user, Some(password))
         .header("Accept", "application/json")
         .header("Content-Type", "application/x-www-form-urlencoded")
-        .body("btn_submit=1")
+        .form(&data)
         .send()
         .await
         .map_err(|_| "Geen antwoord. Controleer in Icinga of de opdracht is ontvangen.")?;
     match reply.status().as_u16() {
         401 => return Err("Meld opnieuw aan bij Icinga.".into()),
-        403 => return Err("Geen toestemming voor hercontroles op deze server.".into()),
+        403 => return Err("Geen toestemming voor deze actie op deze server.".into()),
         200..=299 => (),
-        code => return Err(format!("Check All niet bevestigd (HTTP {code}).")),
+        code => return Err(format!("Opdracht niet bevestigd (HTTP {code}).")),
     }
     let data: Value = reply
         .json()
         .await
         .map_err(|_| "Icinga gaf geen geldige JSON-bevestiging.")?;
     if !accepted(&data) {
-        return Err(
-            "Hercontrole niet volledig bevestigd. Controleer de opdracht in Icinga.".into(),
-        );
+        return Err("Opdracht niet volledig bevestigd. Controleer de opdracht in Icinga.".into());
     }
     Ok(())
 }

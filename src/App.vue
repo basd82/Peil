@@ -3,7 +3,7 @@ import {ref,computed,watch} from 'vue'
 import {invoke,isTauri} from '@tauri-apps/api/core'
 import {openUrl} from '@tauri-apps/plugin-opener'
 import {parse} from '../status.mjs'
-import {transitions} from './alerts.mjs'
+import {transitions,muted,muteKey} from './alerts.mjs'
 import {severity} from './severity.mjs'
 
 type Row={activeCheck?:boolean,host:string,name:string,state:string,info:string,ack:boolean,maintenance:boolean}
@@ -14,7 +14,7 @@ const servers=ref<Server[]>((JSON.parse(localStorage.profiles||'[]') as Profile[
 const id=(s:Profile)=>JSON.stringify([s.base,s.user])
 const secrets=new Map<string,string>()
 const filter=ref(''), query=ref(''), hide=ref(false), scope=ref('')
-const url=ref(localStorage.base||import.meta.env.VITE_ICINGA_URL||'')
+const url=ref('')
 const db=ref(localStorage.mod!=='monitoring'), user=ref(''), password=ref(''), remember=ref(false)
 const modal=ref<HTMLDialogElement>(), error=ref(''), busy=ref(false), auto=ref(false)
 const theme=ref(localStorage.theme||'system'), seconds=ref(Number(localStorage.seconds)||30)
@@ -43,7 +43,7 @@ function save(){
 }
 function light(){
  const all=active.value.flatMap(s=>s.rows)
- if(isTauri())void invoke('indicator',{level:severity(all,!active.value.length||active.value.some(s=>s.error||!s.time)),count:all.length})
+ if(isTauri()&&!mobile)void invoke('indicator',{level:severity(all,!active.value.length||active.value.some(s=>s.error||!s.time)),count:all.length})
 }
 async function load(s:Server,pw?:string){
  const {base,user,db,remember}=s
@@ -76,6 +76,54 @@ async function play(critical:boolean){
   }
  }catch{audioError.value='Geluid afspelen mislukt. Probeer de testknop in Instellingen.'}
 }
+type Target=Row & {server:Profile}
+const mobile=/iPhone|iPad|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1
+const rules=ref<Record<string,number|null>>(JSON.parse(localStorage.mutes||'{}'))
+const actionDialog=ref<HTMLDialogElement>(), target=ref<Target>()
+const action=ref(''),comment=ref(''),start=ref(''),end=ref(''),notice=ref(''),custom=ref('')
+const now=ref(Date.now())
+function persist(){localStorage.mutes=JSON.stringify(rules.value)}
+function prune(){
+ now.value=Date.now()
+ for(const [key,until] of Object.entries(rules.value))if(until!==null&&until<=now.value)delete rules.value[key]
+ persist()
+}
+prune();window.setInterval(prune,15000)
+function unmute(key:string){delete rules.value[key];persist()}
+function keyFor(r:Target){return muteKey(r.server.base,r.host,r.name)}
+function mute(minutes:number){
+ if(!target.value)return
+ const until=minutes===-1?new Date(custom.value).getTime():minutes?Date.now()+minutes*60000:null
+ if(until!==null&&!(until>Date.now())){notice.value='Kies een tijd in de toekomst.';return}
+ rules.value[keyFor(target.value)]=until;persist();actionDialog.value?.close()
+}
+function dateInput(offset:number){
+ const d=new Date(Date.now()+offset*60000)
+ return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16)
+}
+function menu(r:Target){
+ target.value=r;action.value='';notice.value='';comment.value=''
+ start.value=dateInput(1);end.value=dateInput(61);custom.value=dateInput(60)
+ actionDialog.value?.showModal()
+}
+async function copyText(value:string){
+ try{await navigator.clipboard.writeText(value);notice.value='Gekopieerd.'}catch{notice.value='Kopiëren is niet gelukt.'}
+}
+async function submitAction(){
+ const r=target.value
+ if(!r||busy.value)return
+ if(action.value==='schedule-downtime'&&(!start.value||!end.value||end.value<=start.value)){notice.value='Controleer de begin- en eindtijd.';return}
+ const s=r.server
+ busy.value=true;notice.value='Bezig…'
+ try{
+  await invoke('object_action',{base:s.base,user:s.user,password:secrets.get(id(s))??null,target:{
+   host:r.host,name:r.name,action:action.value,comment:comment.value,start:start.value,end:end.value}})
+  actionDialog.value?.close();failed.value=false;feedback.value='Opdracht bevestigd door Icinga voor '+r.host+' '+r.name
+  window.setTimeout(()=>refresh(true),3000)
+ }catch(e){notice.value=String(e)}
+ finally{busy.value=false;schedule()}
+}
+
 async function refresh(automatic=false){
  if(busy.value)return
  busy.value=true
@@ -84,7 +132,7 @@ async function refresh(automatic=false){
   if(automatic && /HTTP (401|403)|wachtwoord|sleutelhanger/i.test(s.error))return
   try{
    await load(s)
-   const result=transitions(previous.get(id(s)),s.rows)
+   const result=transitions(previous.get(id(s)),s.rows,rules.value,s.base)
    previous.set(id(s),result.next)
    for(const state of result.alerts)alerts.add(state)
   }catch(e){s.rows=[];s.error=String(e)}
@@ -95,7 +143,7 @@ async function refresh(automatic=false){
 }
 function edit(s?:Server){
  error.value='';password.value=''
- user.value=s?.user||'';url.value=s?.base||localStorage.base||import.meta.env.VITE_ICINGA_URL||''
+ user.value=s?.user||'';url.value=s?.base||''
  db.value=s?.db??(localStorage.mod!=='monitoring');remember.value=s?.remember??false
 }
 async function connect(){
@@ -157,7 +205,7 @@ async function checkAll(){
   window.setTimeout(()=>{cooldown.value=false},5000)
  }
 }
-function settings(){edit();modal.value?.showModal();if(isTauri())void startup(null)}
+function settings(){edit();modal.value?.showModal();if(isTauri()&&!mobile)void startup(null)}
 if(isTauri()){light();void refresh()}
 </script>
 <template>
@@ -174,22 +222,64 @@ if(isTauri()){light();void refresh()}
 <p v-if="single?.db">Direct alle actieve probleemservices op deze server controleren, ook verborgen, bevestigde en in onderhoud.</p>
 <label><input type="checkbox" v-model="hide"> Verberg bevestigd en onderhoud</label>
 <p v-if="selected.some(s=>s.time&&!s.error)">{{visible.length}} van {{rows.length}} problemen zichtbaar</p>
-<article v-if="visible.length"><button v-for="r in visible" :key="JSON.stringify([id(r.server),r.host,r.name])" class="row" @click="detail(r)">
-<span :class="group(r)">{{r.state}}</span><div><strong>{{r.host}} {{r.name}}</strong><small v-if="selected.length>1">{{r.server.base}}</small><p>{{r.ack?'Bevestigd · ':''}}{{r.maintenance?'Onderhoud · ':''}}{{r.info}}</p></div></button></article>
+<article v-if="visible.length"><button v-for="r in visible" :key="JSON.stringify([id(r.server),r.host,r.name])" class="row" @contextmenu.prevent="menu(r)" @click="menu(r)">
+<span :class="group(r)">{{r.state}}</span><div><strong>{{r.host}} {{r.name}} ⋯</strong><small v-if="muted(rules,r.server.base,r,now)">Geluid gedempt</small><small v-if="selected.length>1">{{r.server.base}}</small><p>{{r.ack?'Bevestigd · ':''}}{{r.maintenance?'Onderhoud · ':''}}{{r.info}}</p></div></button></article>
 <p>{{single?(single.db?'':'Check All vereist Icinga DB Web.'):'Selecteer één server voor Check All.'}}</p>
 </template>
 <template v-else><p>Verbind een Icinga-server om hosts en services te volgen.</p><button class="primary" @click="settings">Verbinden met Icinga</button></template>
 </main>
+<dialog ref="actionDialog" @cancel="busy && $event.preventDefault()">
+<template v-if="target">
+<div class="line"><strong>{{target.host}} {{target.name}}</strong><button :disabled="busy" @click="actionDialog?.close()">Sluiten</button></div>
+<p>{{target.server.base}}</p>
+<p role="status">{{notice}}</p>
+<div class="choices" v-if="!action">
+<template v-if="target.name">
+<button v-if="muted(rules,target.server.base,target,now)" @click="unmute(keyFor(target))">Geluid weer inschakelen</button>
+<button @click="action='mute'">Geluid dempen…</button>
+</template>
+<template v-if="target.server.db">
+<button :disabled="busy||target.activeCheck===false" @click="action='check-now';submitAction()">Opnieuw controleren</button>
+<button :disabled="target.ack" @click="action='acknowledge'">Acknowledge met commentaar…</button>
+<button @click="action='schedule-downtime'">Downtime inplannen…</button>
+</template>
+<button @click="detail(target)">Open in Icinga ↗</button>
+<button @click="copyText(target.host)">Hostnaam kopiëren</button>
+<button @click="copyText(target.info)">Foutmelding kopiëren</button>
+</div>
+<div class="choices" v-else-if="action==='mute'">
+<h3>Geluid dempen</h3>
+<p>Alleen deze service op deze host en server. De status blijft zichtbaar.</p>
+<button v-for="n in [15,60,240,1440]" :key="n" @click="mute(n)">{{n===15?'15 minuten':n/60+' uur'}}</button>
+<label>Tot en met<input type="datetime-local" v-model="custom"></label>
+<button @click="mute(-1)">Dempen tot dit tijdstip</button>
+<button @click="mute(0)">Permanent dempen</button>
+</div>
+<form v-else-if="action!=='check-now'" @submit.prevent="submitAction">
+<h3>{{action==='acknowledge'?'Acknowledge':'Vaste downtime'}}</h3>
+<template v-if="action==='schedule-downtime'">
+<p>Gebruik de tijdzone van je Icinga Web-account. Alleen dit object.</p>
+<label>Start<input required type="datetime-local" v-model="start"></label>
+<label>Einde<input required type="datetime-local" v-model="end"></label>
+</template>
+<label>Commentaar<input required v-model="comment"></label>
+<button class="primary" :disabled="busy||!comment.trim()">Bevestigen</button>
+</form>
+<button v-if="action" :disabled="busy" @click="action='';notice=''">Terug</button>
+</template>
+</dialog>
 <dialog ref="modal" @close="password=''" @cancel="busy && $event.preventDefault()">
 <div class="line"><h2>Instellingen</h2><button :disabled="busy" @click="modal?.close()">Sluiten</button></div>
 <div class="line"><label>Thema<select v-model="theme"><option value="system">Systeem</option><option value="light">Licht</option><option value="dark">Donker</option></select></label>
 <label>Verversen<select v-model="seconds"><option v-for="n in [15,30,60,120,300]" :key="n" :value="n">{{n}} seconden</option></select></label></div>
-<label><input type="checkbox" :checked="auto" @click.prevent="startup(!auto)"> Automatisch starten bij inloggen</label>
+<label v-if="!mobile"><input type="checkbox" :checked="auto" @click.prevent="startup(!auto)"> Automatisch starten bij inloggen</label>
 <h3>Geluid</h3>
 <div class="line"><label><input type="checkbox" v-model="criticalSound"> Critical</label><button @click="play(true)">Test Critical</button></div>
 <div class="line"><label><input type="checkbox" v-model="warningSound"> Warning</label><button @click="play(false)">Test Warning</button></div>
 <p>Alleen bij nieuwe problemen of escalatie. Bevestigde services en onderhoud blijven stil.</p>
 <p v-if="audioError" class="warn">{{audioError}}</p>
+<h3 v-if="Object.keys(rules).length">Gedempte services</h3>
+<div v-for="(until,key) in rules" :key="key"><p>{{JSON.parse(key).join(' · ')}}<br>{{until===null?'Permanent':'Tot '+new Date(until).toLocaleString('nl-NL')}}</p><button @click="unmute(key)">Geluid inschakelen</button></div>
 <h3>Servers</h3>
 <div v-for="s in servers" :key="id(s)"><p>{{s.user}} · {{s.base}} · {{s.active?'Actief':'Afgemeld'}}</p>
 <div class="line"><button :disabled="busy" @click="edit(s)">Invullen</button><button v-if="s.active" :disabled="busy" @click="disconnect(s,false)">Afmelden</button><button :disabled="busy" @click="disconnect(s,true)">Verwijderen</button></div></div>
@@ -205,6 +295,9 @@ if(isTauri()){light();void refresh()}
 </form></dialog>
 </template>
 <style>
+body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+.choices{display:grid;gap:7px;margin:12px 0}.choices button{text-align:left}.choices input{display:block;width:100%}dialog strong{overflow-wrap:anywhere;min-width:0;font-size:17px}
+
 main{margin:18px auto}h2{margin:0}section{grid-template-columns:repeat(4,1fr);gap:6px;margin:14px 0}section button{padding:9px 5px;text-align:center;font-size:11px}b{font-size:23px}.row{width:100%;text-align:left;border:none;padding:12px}.filters{margin:16px 0;gap:6px}.filters input{flex:1;min-width:120px;width:50%}button:enabled:hover{background:#e2f1f1;color:#124c51}main>button{margin-top:22px;width:100%}
 .DOWN{--c:#992349}.CRITICAL{--c:#c63333}.WARNING{--c:#975800}.UNKNOWN{--c:#6544a4}.warn{color:#c63333}
 p{overflow-wrap:anywhere;font-size:13px}dialog{padding:18px;color:inherit}dialog button{font-size:13px;padding:8px}dialog .line label{flex:1;min-width:0}dialog select,main select{display:block;width:100%;margin:7px 0;padding:8px}form input[type=checkbox]{display:inline;width:auto;margin:0}dialog>.line:first-child{margin-bottom:14px}
