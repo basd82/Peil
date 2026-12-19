@@ -46,3 +46,9 @@ Check All opent voor Icinga DB Web het hercontroleformulier in de browser. Meld 
 ## Geluid in de desktopapp
 
 Onder Instellingen kun je Warning en Critical afzonderlijk testen en dempen. De eerste meting blijft stil. Nieuwe problemen en escalaties geven een geluid, behalve bij onderhoud of bevestigde problemen.
+
+## Apple-archieven
+
+Het vierkante bronicoon staat in public/icon.png. Na het genereren van het Apple-project moeten de iOS-iconen in de AppIcon-catalogus staan. Controleer bij updates de encryptieverklaring in src-tauri/Info.plist als afhankelijkheden of netwerkfuncties wijzigen.
+
+Voor de Mac App Store op Apple Silicon maakt `scripts/archive-mac.sh 3` lokaal een ondertekend sandboxarchief met buildnummer 3 en bijpassende crashsymbolen. Gebruik per upload een nieuw nummer. Het script controleert de UUID en uploadt niets. Verhoog voor iOS ook bundleVersion in src-tauri/tauri.ios.conf.json.

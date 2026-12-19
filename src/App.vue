@@ -209,7 +209,7 @@ function settings(){edit();modal.value?.showModal();if(isTauri()&&!mobile)void s
 if(isTauri()){light();void refresh()}
 </script>
 <template>
-<header><strong>Peil</strong><button :disabled="busy" @click="settings">Instellingen</button></header>
+<header><strong><img src="./peil.png" alt="" width="34" style="border-radius:8px">Peil</strong><button :disabled="busy" @click="settings">Instellingen</button></header>
 <main>
 <p v-if="audioError" class="warn">{{audioError}}</p>
 <div class="line"><h2>Problemen</h2><button :disabled="busy||!active.length" @click="refresh()">{{busy?'Ophalen…':'↻ Verversen'}}</button></div>
